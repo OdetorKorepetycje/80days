@@ -1,0 +1,2847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Around The World in the 19th Century — 3D Diorama</title>
+
+  <!-- Vintage serif & crisp sans-serif fonts with graceful system fallbacks -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Import map for Three.js + OrbitControls (no build step required) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --parchment: #fbf5e6;
+      --parchment-dark: #efe2c6;
+      --parchment-border: #cbb489;
+      --ink: #271e15;
+      --ink-muted: #5d4c39;
+      --crimson: #8b261d;
+      --crimson-hover: #a53025;
+      --brass: #c29338;
+      --brass-light: #e4c171;
+      --forest: #1e4b3a;
+      --shadow-soft: 0 18px 45px rgba(15, 11, 7, 0.42);
+      --font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+      --font-sans: "Source Sans 3", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background: radial-gradient(circle at 50% 35%, #2f2a24 0%, #1a1816 70%, #110f0e 100%);
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* 3D Floating Station Labels */
+    #station-labels-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .station-3d-tag {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      background: rgba(251, 245, 230, 0.93);
+      border: 1.5px solid var(--brass);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-family: var(--font-serif);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--ink);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: opacity 0.25s ease, transform 0.2s ease, border-color 0.25s ease;
+    }
+
+    .station-3d-tag .tag-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+      color: var(--parchment);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .station-3d-tag.is-active {
+      border-color: var(--crimson);
+      background: #fff9eb;
+      box-shadow: 0 0 0 3px rgba(194, 147, 56, 0.35), 0 6px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    .station-3d-tag.is-active .tag-num {
+      background: var(--crimson);
+    }
+
+    .station-3d-tag.is-done .tag-num {
+      background: var(--forest);
+    }
+
+    /* Top HUD */
+    #top-hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(-10px);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    #top-hud.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .hud-progress-bar {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(251, 245, 230, 0.94);
+      border: 1.5px solid var(--parchment-border);
+      border-radius: 14px;
+      padding: 7px 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(6px);
+      overflow-x: auto;
+      max-width: 100%;
+    }
+
+    .hud-stop {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: default;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+
+    .hud-stop .stop-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      background: #dfd1b4;
+      color: var(--ink-muted);
+    }
+
+    .hud-stop.is-current {
+      background: rgba(139, 38, 29, 0.1);
+      border-color: rgba(139, 38, 29, 0.35);
+      color: var(--crimson);
+    }
+
+    .hud-stop.is-current .stop-dot {
+      background: var(--crimson);
+      color: #fff;
+    }
+
+    .hud-stop.is-completed {
+      color: var(--forest);
+      cursor: pointer;
+    }
+
+    .hud-stop.is-completed:hover {
+      background: rgba(30, 75, 58, 0.12);
+      border-color: rgba(30, 75, 58, 0.35);
+    }
+
+    .hud-stop.is-completed .stop-dot {
+      background: var(--forest);
+      color: #fff;
+    }
+
+    .hud-arrow {
+      color: #aa946c;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .hud-controls {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(251, 245, 230, 0.94);
+      border: 1.5px solid var(--parchment-border);
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+      transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .hud-btn:hover {
+      background: #fff9eb;
+      border-color: var(--brass);
+      transform: translateY(-1px);
+    }
+
+    .hud-btn.needs-recenter {
+      border-color: var(--crimson);
+      color: var(--crimson);
+      animation: pulseBorder 1.8s infinite;
+    }
+
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(139, 38, 29, 0.35), 0 6px 18px rgba(0, 0, 0, 0.25); }
+      50% { box-shadow: 0 0 0 5px rgba(139, 38, 29, 0), 0 6px 18px rgba(0, 0, 0, 0.25); }
+    }
+
+    /* Travel status pill at bottom */
+    #travel-status {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      z-index: 14;
+      background: rgba(251, 245, 230, 0.94);
+      border: 1.5px solid var(--brass);
+      border-radius: 999px;
+      padding: 9px 20px;
+      font-family: var(--font-serif);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      white-space: nowrap;
+    }
+
+    #travel-status.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .steam-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--crimson);
+      animation: steamPulse 1s infinite ease-in-out;
+    }
+
+    @keyframes steamPulse {
+      0%, 100% { transform: scale(0.85); opacity: 0.65; }
+      50% { transform: scale(1.25); opacity: 1; }
+    }
+
+    /* Subtle orbit instruction hint */
+    #orbit-hint {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      z-index: 10;
+      color: rgba(249, 243, 227, 0.72);
+      font-size: 12px;
+      background: rgba(20, 17, 14, 0.55);
+      padding: 5px 11px;
+      border-radius: 999px;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    /* Welcome Overlay */
+    #welcome-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(18, 14, 10, 0.52);
+      backdrop-filter: blur(4px);
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+
+    #welcome-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .welcome-card {
+      width: 100%;
+      max-width: 600px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: linear-gradient(180deg, #fcf7ea 0%, #f3e6ca 100%);
+      border: 2px solid var(--parchment-border);
+      outline: 1px solid rgba(194, 147, 56, 0.45);
+      outline-offset: -7px;
+      border-radius: 16px;
+      padding: 32px 34px 28px;
+      box-shadow: var(--shadow-soft);
+      text-align: center;
+    }
+
+    .vintage-kicker {
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--crimson);
+      margin-bottom: 8px;
+    }
+
+    .welcome-title {
+      font-family: var(--font-serif);
+      font-size: clamp(26px, 4vw, 36px);
+      line-height: 1.18;
+      margin: 0 0 12px;
+      color: var(--ink);
+    }
+
+    .ornament-divider {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin: 10px auto 18px;
+      color: var(--brass);
+      font-size: 14px;
+    }
+
+    .ornament-divider::before,
+    .ornament-divider::after {
+      content: "";
+      height: 1px;
+      width: 64px;
+      background: linear-gradient(90deg, transparent, var(--brass), transparent);
+    }
+
+    .welcome-subtitle {
+      font-size: 15.5px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+      margin: 0 0 20px;
+    }
+
+    .welcome-banner-wrap {
+      margin-bottom: 22px;
+    }
+
+    /* Primary Vintage CTA Button */
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: linear-gradient(180deg, var(--crimson-hover) 0%, var(--crimson) 100%);
+      color: #fffaf0;
+      border: 1.5px solid #631912;
+      border-radius: 10px;
+      padding: 13px 26px;
+      font-family: var(--font-serif);
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(139, 38, 29, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.06);
+      box-shadow: 0 9px 22px rgba(139, 38, 29, 0.38);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: #fff9eb;
+      color: var(--ink);
+      border: 1.5px solid var(--parchment-border);
+      border-radius: 10px;
+      padding: 11px 20px;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--brass);
+      background: #fff;
+    }
+
+    /* Station Reading Panel */
+    #reading-panel {
+      position: fixed;
+      top: 74px;
+      right: 18px;
+      bottom: 18px;
+      width: min(500px, 44vw);
+      z-index: 22;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(180deg, #fcf7ea 0%, #f5ebd4 100%);
+      border: 2px solid var(--parchment-border);
+      outline: 1px solid rgba(194, 147, 56, 0.38);
+      outline-offset: -6px;
+      border-radius: 16px;
+      box-shadow: var(--shadow-soft);
+      transform: translateX(calc(100% + 36px));
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+    }
+
+    #reading-panel.open {
+      transform: translateX(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .panel-header {
+      padding: 20px 26px 14px;
+      border-bottom: 1px solid rgba(203, 180, 137, 0.65);
+      flex-shrink: 0;
+    }
+
+    .panel-stop-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .panel-stop-badge {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--crimson);
+    }
+
+    .panel-revisit-pill {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--forest);
+      background: rgba(30, 75, 58, 0.12);
+      border: 1px solid rgba(30, 75, 58, 0.25);
+      border-radius: 999px;
+      padding: 2px 9px;
+      display: none;
+    }
+
+    .panel-heading {
+      font-family: var(--font-serif);
+      font-size: clamp(21px, 2.2vw, 26px);
+      line-height: 1.24;
+      margin: 0;
+      color: var(--ink);
+    }
+
+    .panel-body {
+      padding: 18px 26px 20px;
+      overflow-y: auto;
+      flex: 1;
+      user-select: text;
+    }
+
+    .lesson-text {
+      font-size: 16.5px;
+      line-height: 1.72;
+      color: var(--ink);
+      margin: 0 0 20px;
+    }
+
+    /* Image cards & placeholders */
+    .images-container {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    .images-container.two-col {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .image-figure {
+      margin: 0;
+      background: #fffaf0;
+      border: 1.5px solid var(--parchment-border);
+      border-radius: 10px;
+      padding: 8px;
+      box-shadow: 0 4px 12px rgba(42, 33, 24, 0.08);
+    }
+
+    .image-figure img {
+      display: block;
+      width: 100%;
+      max-height: 250px;
+      object-fit: cover;
+      border-radius: 6px;
+      cursor: zoom-in;
+      transition: transform 0.2s ease;
+    }
+
+    .image-figure img:hover {
+      transform: scale(1.015);
+    }
+
+    .image-caption {
+      margin-top: 7px;
+      font-size: 13.5px;
+      font-style: italic;
+      color: var(--ink-muted);
+      text-align: center;
+      line-height: 1.35;
+    }
+
+    .image-placeholder {
+      border: 1.5px dashed #b99e6d;
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(239, 226, 198, 0.45),
+        rgba(239, 226, 198, 0.45) 10px,
+        rgba(251, 245, 230, 0.55) 10px,
+        rgba(251, 245, 230, 0.55) 20px
+      );
+      border-radius: 8px;
+      padding: 18px 14px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 118px;
+    }
+
+    .placeholder-icon {
+      font-size: 22px;
+      opacity: 0.78;
+    }
+
+    .placeholder-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      line-height: 1.35;
+    }
+
+    .upload-btn-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fff9eb;
+      border: 1px solid var(--brass);
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 5px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .upload-btn-label:hover {
+      background: #fff;
+      transform: translateY(-1px);
+    }
+
+    .upload-btn-label input[type="file"] {
+      display: none;
+    }
+
+    .panel-footer {
+      padding: 14px 26px 18px;
+      border-top: 1px solid rgba(203, 180, 137, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      background: rgba(245, 235, 212, 0.65);
+      border-radius: 0 0 14px 14px;
+    }
+
+    .kbd-hint {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .kbd-hint kbd {
+      background: #fffaf0;
+      border: 1px solid var(--parchment-border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    /* Journey Complete Overlay */
+    #complete-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 28;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(18, 14, 10, 0.48);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.4s ease, visibility 0.4s ease;
+    }
+
+    #complete-overlay.visible {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .complete-card {
+      width: 100%;
+      max-width: 500px;
+      background: linear-gradient(180deg, #fcf7ea 0%, #f3e6ca 100%);
+      border: 2px solid var(--parchment-border);
+      outline: 1px solid rgba(194, 147, 56, 0.45);
+      outline-offset: -7px;
+      border-radius: 16px;
+      padding: 32px 30px;
+      text-align: center;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .complete-title {
+      font-family: var(--font-serif);
+      font-size: 30px;
+      margin: 0 0 10px;
+      color: var(--ink);
+    }
+
+    .complete-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 22px;
+    }
+
+    /* Lightbox Modal */
+    #lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(12, 10, 8, 0.88);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    #lightbox.open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    #lightbox img {
+      max-width: min(92vw, 1080px);
+      max-height: 78vh;
+      border-radius: 8px;
+      border: 3px solid var(--parchment-border);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+      object-fit: contain;
+      background: #1a1714;
+    }
+
+    #lightbox-caption {
+      margin-top: 14px;
+      color: var(--parchment);
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-style: italic;
+      text-align: center;
+      max-width: 720px;
+    }
+
+    #lightbox-close {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      background: rgba(251, 245, 230, 0.92);
+      color: var(--ink);
+      border: none;
+      border-radius: 999px;
+      width: 40px;
+      height: 40px;
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 899px) {
+      #top-hud {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      .hud-controls {
+        justify-content: flex-end;
+      }
+
+      #reading-panel {
+        top: auto;
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+        width: auto;
+        max-height: 68vh;
+        transform: translateY(calc(100% + 24px));
+      }
+
+      #reading-panel.open {
+        transform: translateY(0);
+      }
+
+      .panel-header {
+        padding: 15px 18px 10px;
+      }
+
+      .panel-body {
+        padding: 14px 18px 16px;
+      }
+
+      .panel-footer {
+        padding: 12px 18px 14px;
+      }
+
+      .kbd-hint {
+        display: none;
+      }
+
+      .images-container.two-col {
+        grid-template-columns: 1fr;
+      }
+
+      .welcome-card {
+        padding: 24px 20px;
+      }
+
+      #orbit-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Live 3D Three.js Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Projected 3D Station Sign Badges -->
+  <div id="station-labels-layer"></div>
+
+  <!-- Top HUD -->
+  <header id="top-hud" aria-label="Journey Navigation">
+    <nav class="hud-progress-bar" id="hud-progress-bar"></nav>
+    <div class="hud-controls">
+      <button class="hud-btn" id="btn-recenter" type="button" title="Recenter Camera on Train">
+        <span>◎</span> <span>Recenter Camera</span>
+      </button>
+      <button class="hud-btn" id="btn-sound" type="button" title="Toggle Steam Whistle Audio">
+        <span id="sound-icon">🔊</span> <span id="sound-label">Sound On</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Travel Status Pill -->
+  <div id="travel-status" role="status" aria-live="polite">
+    <span class="steam-dot"></span>
+    <span id="travel-status-text">Steaming across Europe…</span>
+  </div>
+
+  <!-- Subtle Controls Hint -->
+  <div id="orbit-hint">Drag to orbit diorama • Scroll to zoom</div>
+
+  <!-- Welcome Overlay -->
+  <section id="welcome-overlay" aria-modal="true" role="dialog" aria-labelledby="welcome-title-el">
+    <div class="welcome-card">
+      <div class="vintage-kicker">19th-Century European Rail Expedition</div>
+      <h1 class="welcome-title" id="welcome-title-el">Around The World in the 19th Century</h1>
+      <div class="ornament-divider">✦</div>
+      <p class="welcome-subtitle">
+        Follow Phileas Fogg’s historic rail route from <strong>London</strong> to <strong>Brindisi, Italy</strong> aboard a miniature steam locomotive.
+      </p>
+      <div class="welcome-banner-wrap" id="welcome-image-slot"></div>
+      <button class="btn-primary" id="btn-board-train" type="button">
+        <span>🚂</span>
+        <span>Board the Train</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Station Reading Panel -->
+  <aside id="reading-panel" aria-modal="true" role="dialog" aria-labelledby="panel-heading-el">
+    <div class="panel-header">
+      <div class="panel-stop-meta">
+        <span class="panel-stop-badge" id="panel-stop-badge">Stop 1 of 4 • London</span>
+        <span class="panel-revisit-pill" id="panel-revisit-pill">Revisiting Stop</span>
+      </div>
+      <h2 class="panel-heading" id="panel-heading-el">Heading</h2>
+    </div>
+    <div class="panel-body">
+      <p class="lesson-text" id="panel-lesson-text"></p>
+      <div class="images-container" id="panel-images-container"></div>
+    </div>
+    <div class="panel-footer">
+      <span class="kbd-hint">Press <kbd>Enter</kbd> or <kbd>Space</kbd></span>
+      <button class="btn-primary" id="btn-depart-station" type="button">Done — Depart Station</button>
+    </div>
+  </aside>
+
+  <!-- Journey Complete Screen -->
+  <section id="complete-overlay" aria-modal="true" role="dialog" aria-labelledby="complete-title-el">
+    <div class="complete-card">
+      <div class="vintage-kicker">Terminus Reached • Brindisi Harbor</div>
+      <h2 class="complete-title" id="complete-title-el">You’ve reached Brindisi!</h2>
+      <div class="ornament-divider">⚓</div>
+      <p class="welcome-subtitle" style="margin-bottom: 8px;">
+        Your miniature steam train has arrived at the Adriatic pier where a 19th-century steamship awaits for the sea voyage onward—just as Phileas Fogg and Nellie Bly raced across the globe.
+      </p>
+      <p class="welcome-subtitle" style="font-size: 14px; margin-bottom: 0;">
+        You can click any station in the top bar at any time to review its lesson.
+      </p>
+      <div class="complete-actions">
+        <button class="btn-secondary" id="btn-explore" type="button">Explore Diorama</button>
+        <button class="btn-primary" id="btn-restart" type="button">Restart Journey</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Lightbox Modal for Maps & Photos -->
+  <div id="lightbox" role="dialog" aria-modal="true" aria-label="Image Zoom View">
+    <button id="lightbox-close" type="button" aria-label="Close zoomed image">&times;</button>
+    <img id="lightbox-img" src="" alt="" />
+    <div id="lightbox-caption"></div>
+  </div>
+
+  <!-- ========================================================================
+       1. LESSON_ASSETS CONFIGURATION (EDIT IMAGE PATHS / URLS HERE)
+       ======================================================================== -->
+  <script>
+    /**
+     * LESSON_ASSETS:
+     * Paste image URLs or relative file paths (e.g., "./images/jules-verne.jpg")
+     * for each of the 6 image slots below.
+     * Any slot left as "" will render a vintage placeholder card with an
+     * "Upload Image" button so you can test images directly in the browser.
+     */
+    const LESSON_ASSETS = {
+      titleImage: "./images/image4.png",      // Welcome Screen banner image
+      station1Image1: "./images/image6.png",  // Station 1 (London) — displayed below text
+      station2Image1: "./images/image1.png",  // Station 2 (Paris) — caption: "Jules Verne"
+      station3Image1: "./images/image5.png",  // Station 3 (Turin) — caption: "Fogg’s route (blue = boat, black = train, yellow = other)"
+      station4Image1: "./images/image3.png",  // Station 4 (Brindisi) — Image 1 (side-by-side)
+      station4Image2: "./images/image2.png"   // Station 4 (Brindisi) — Image 2 (beside Image 1)
+    };
+  </script>
+
+  <!-- ========================================================================
+       2. MAIN 3D DIORAMA & INTERACTIVE APPLICATION
+       ======================================================================== -->
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    /* ----------------------------------------------------------------------
+       LESSON CONTENT & STATION DEFINITIONS
+       ---------------------------------------------------------------------- */
+    const STATIONS = [
+      {
+        id: 0,
+        city: "London",
+        shortName: "London",
+        heading: "Before, There Was No “World”",
+        textHTML:
+          `Before the industrial revolution (1760) travel was very difficult and very expensive. It meant that you had to be rich enough to own a good horse, or be ready to walk. Often this meant that people seldom traveled, except for religious or government reasons. Examples of religious travels include things like a pilgrimage to Mecca (Saudi Arabia), Santiago (Spain), Canterbury (England), Czestochowa (Poland) etc. Examples of government travels include diplomatic missions, duty, and navy duty. Private travels were usually reserved for the very wealthy. Occasionally, these travel for scientific reasons (though the state as well as NGOs—nongovernmental organizations—also helped fund these). A good example of this is Joseph Banks, who was a botanist. He spent a lot of money to go join Captain Cook’s expedition to better map Terra Australis Incognita (<em>latin for The Southern Unknown Land</em>) a.k.a. modern day Australia.`,
+        images: [
+          {
+            key: "station1Image1",
+            alt: "Early travel and expeditions before the Industrial Revolution",
+            caption: "",
+            placeholderLabel: "Station 1 Image (station1Image1)"
+          }
+        ],
+        targetPoint: new THREE.Vector3(-20.0, 0.55, 2.2),
+        platformSide: 1,
+        cameraOffset: new THREE.Vector3(-4.2, 5.2, 8.5)
+      },
+      {
+        id: 1,
+        city: "Paris",
+        shortName: "Paris",
+        heading: "The Industrial Revolution Sparked The Imagination",
+        textHTML:
+          `As the industrial revolution spread, it began to bring with it faster modes of travel. In 1830 the world's first true railroad was opened between Liverpool and Manchester. It was operated by a steam engine, a big scientific development of the time. Steam also made its way into shipping, as ships became powered by steam as early as 1807 between New York and Albany. However, there was something much more important that steam trains and boats created: time schedules. Before the industrial revolution, traveling worked like cars do today: there was no set time for departure or arrival—a rich person would simply get a horse and go when they wanted to go. But, when railroads and ships came, times of departure were set. All this inspired the French author Jules Verne to write the book: <em>Around The World in 80 Days.</em>`,
+        images: [
+          {
+            key: "station2Image1",
+            alt: "Portrait of French author Jules Verne",
+            caption: "Jules Verne",
+            placeholderLabel: "Station 2 Image — Jules Verne (station2Image1)"
+          }
+        ],
+        targetPoint: new THREE.Vector3(-1.0, 0.55, -3.4),
+        platformSide: -1,
+        cameraOffset: new THREE.Vector3(-2.8, 5.0, 8.8)
+      },
+      {
+        id: 2,
+        city: "Turin (Mont Cenis Pass)",
+        shortName: "Turin",
+        heading: "Around The World in 80 Days",
+        textHTML:
+          `In the book Jules Verne, <em>Around The World in 80 Days</em> (1873), writes about Phileas Fogg, a rich gentleman who stakes his fortune of £20 000, or about £2.5M in today, betting that he can go around the world in 80 days. His friends think he is crazy, but they accept the bet anyways. Being a very rational man, Fogg uses schedules to exactly calculate his trip around the world. Fun fact: Verne used real schedules during the writing of his book! In the end many things do not go to plan, and Fogg goes on a wild adventure. Along the way he makes a good friend of his French servant Jean Passepartout, and meets his future wife in India. The trio make it back just in time to win the bet.`,
+        images: [
+          {
+            key: "station3Image1",
+            alt: "Map of Phileas Fogg's route around the world",
+            caption: "Fogg’s route (blue = boat, black = train, yellow = other)",
+            placeholderLabel: "Station 3 Map — Fogg’s Route (station3Image1)"
+          }
+        ],
+        targetPoint: new THREE.Vector3(13.2, 0.65, 2.6),
+        platformSide: 1,
+        cameraOffset: new THREE.Vector3(-3.6, 5.2, 8.4)
+      },
+      {
+        id: 3,
+        city: "Brindisi, Italy",
+        shortName: "Brindisi",
+        heading: "The Real Life Fogg: A Woman",
+        textHTML:
+          `Nellie Bly (The pen name or nom de plume) of Elizabeth Jane Cochran was a famous investigative journalist for New York World—Owned by Joseph Pulitzer, who was a very important American journalist. After the publication of Verne's 1873 book, many people wondered if it was indeed possible to go around the world in 80 days or less. In 1888 Bly—already famous for going undercover as a patient in a lunatic asylum—proposed the idea of going around the world in 75 days or less to her editor. The newspaper accepted the idea, and on the 14th of November 1889 at 9:40:30 she boarded a steamship set for Southampton, England. She arrived back in New York just 72 days, 6 hours, and 11 minutes after having left. With this she set a world record, and showed that women are capable of great feats.`,
+        images: [
+          {
+            key: "station4Image1",
+            alt: "Nellie Bly investigative journalist portrait",
+            caption: "",
+            placeholderLabel: "Station 4 Image 1 (station4Image1)"
+          },
+          {
+            key: "station4Image2",
+            alt: "Nellie Bly around the world route or illustration",
+            caption: "",
+            placeholderLabel: "Station 4 Image 2 (station4Image2)"
+          }
+        ],
+        targetPoint: new THREE.Vector3(18.8, 0.55, -3.0),
+        platformSide: -1,
+        cameraOffset: new THREE.Vector3(-3.5, 5.4, 9.2)
+      }
+    ];
+
+    /* Runtime store for uploaded blob URLs or failed external image checks */
+    const uploadedImageUrls = {};
+    const failedImageKeys = new Set();
+
+    /* ----------------------------------------------------------------------
+       WEB AUDIO SYNTHESIZER (STEAM WHISTLE & ARRIVAL CHIME)
+       ---------------------------------------------------------------------- */
+    class SteamAudio {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      unlock() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume();
+        }
+      }
+
+      playWhistle(type = "depart") {
+        if (this.muted) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const master = this.ctx.createGain();
+        master.gain.setValueAtTime(0.001, now);
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(1750, now);
+
+        master.connect(filter);
+        filter.connect(this.ctx.destination);
+
+        // Two-note / chordal warm 19th-century steam whistle
+        const freqs = type === "depart" ? [523.25, 659.25, 783.99] : [440, 554.37, 659.25];
+        const dur = type === "depart" ? 0.95 : 0.72;
+
+        master.gain.exponentialRampToValueAtTime(0.11, now + 0.08);
+        master.gain.setValueAtTime(0.10, now + dur * 0.62);
+        master.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        freqs.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          osc.type = idx === 0 ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(f * 0.985, now);
+          osc.frequency.exponentialRampToValueAtTime(f, now + 0.09);
+          osc.connect(master);
+          osc.start(now);
+          osc.stop(now + dur + 0.05);
+        });
+
+        // Subtle steam breath noise
+        const bufSize = Math.floor(this.ctx.sampleRate * dur);
+        const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * 0.25;
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = noiseBuf;
+
+        const band = this.ctx.createBiquadFilter();
+        band.type = "bandpass";
+        band.frequency.setValueAtTime(2200, now);
+        band.Q.setValueAtTime(1.2, now);
+
+        const noiseGain = this.ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.001, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.045, now + 0.06);
+        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        noise.connect(band);
+        band.connect(noiseGain);
+        noiseGain.connect(this.ctx.destination);
+        noise.start(now);
+        noise.stop(now + dur);
+      }
+    }
+
+    const audio = new SteamAudio();
+
+    /* ----------------------------------------------------------------------
+       THREE.JS SCENE, RENDERER, LIGHTS & CAMERA
+       ---------------------------------------------------------------------- */
+    const container = document.getElementById("canvas-container");
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x211d19, 0.0075);
+
+    const camera = new THREE.PerspectiveCamera(
+      42,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      200
+    );
+    camera.position.set(-22, 11, 18);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.46;
+    controls.minPolarAngle = 0.22;
+    controls.minDistance = 6.5;
+    controls.maxDistance = 54;
+    controls.target.set(-18, 0.6, 2);
+
+    // Warm tabletop diorama studio lighting
+    const hemiLight = new THREE.HemisphereLight(0xffe9c8, 0x4b3f33, 0.92);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff1d4, 2.15);
+    sunLight.position.set(18, 32, 22);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 5;
+    sunLight.shadow.camera.far = 85;
+    sunLight.shadow.camera.left = -32;
+    sunLight.shadow.camera.right = 32;
+    sunLight.shadow.camera.top = 24;
+    sunLight.shadow.camera.bottom = -24;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x9ec4ff, 0.48);
+    rimLight.position.set(-24, 16, -20);
+    scene.add(rimLight);
+
+    /* ----------------------------------------------------------------------
+       RAILWAY SPLINE CURVE (LONDON -> PARIS -> TURIN -> BRINDISI)
+       ---------------------------------------------------------------------- */
+    const curvePoints = [
+      new THREE.Vector3(-25.5, 0.55, 6.8),
+      new THREE.Vector3(-22.5, 0.55, 4.4),
+      new THREE.Vector3(-20.0, 0.55, 2.2),  // Station 1: London
+      new THREE.Vector3(-14.8, 0.65, -0.3),
+      new THREE.Vector3(-9.5, 1.02, -2.0),  // English Channel Bridge Peak
+      new THREE.Vector3(-4.8, 0.60, -3.2),
+      new THREE.Vector3(-1.0, 0.55, -3.4),  // Station 2: Paris
+      new THREE.Vector3(3.0, 0.62, -1.6),
+      new THREE.Vector3(5.9, 0.70, 0.5),    // Mont Cenis Tunnel Entry
+      new THREE.Vector3(8.2, 0.76, 1.6),    // Tunnel Mid
+      new THREE.Vector3(10.5, 0.70, 2.3),   // Mont Cenis Tunnel Exit
+      new THREE.Vector3(13.2, 0.65, 2.6),   // Station 3: Turin
+      new THREE.Vector3(16.4, 0.58, 0.5),
+      new THREE.Vector3(18.8, 0.55, -3.0),  // Station 4: Brindisi
+      new THREE.Vector3(19.5, 0.55, -6.2)   // Buffer Stop
+    ];
+
+    const railCurve = new THREE.CatmullRomCurve3(curvePoints, false, "catmullrom", 0.45);
+    const totalTrackLength = railCurve.getLength();
+
+    // Helper: Find closest arc-length parameter u on curve for a target 3D point
+    function findClosestU(targetVec) {
+      let bestU = 0;
+      let bestDist = Infinity;
+      const samples = 1500;
+      for (let i = 0; i <= samples; i++) {
+        const u = i / samples;
+        const p = railCurve.getPointAt(u);
+        const d = p.distanceToSquared(targetVec);
+        if (d < bestDist) {
+          bestDist = d;
+          bestU = u;
+        }
+      }
+      return bestU;
+    }
+
+    STATIONS.forEach((st) => {
+      st.u = findClosestU(st.targetPoint);
+      st.curvePos = railCurve.getPointAt(st.u);
+      st.curveTan = railCurve.getTangentAt(st.u).normalize();
+    });
+
+    const bridgeMidU = findClosestU(new THREE.Vector3(-9.5, 1.02, -2.0));
+    const tunnelEntryU = findClosestU(new THREE.Vector3(5.9, 0.70, 0.5));
+    const tunnelExitU = findClosestU(new THREE.Vector3(10.5, 0.70, 2.3));
+
+    // Distance from a world (x, z) to the closest sample on the rail curve (for terrain grading)
+    const railSamples = [];
+    for (let i = 0; i <= 260; i++) {
+      railSamples.push(railCurve.getPointAt(i / 260));
+    }
+
+    function distToTrackXZ(x, z) {
+      let minD = Infinity;
+      for (let i = 0; i < railSamples.length; i++) {
+        const dx = x - railSamples[i].x;
+        const dz = z - railSamples[i].z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD) minD = d2;
+      }
+      return Math.sqrt(minD);
+    }
+
+    /* ----------------------------------------------------------------------
+       TABLETOP DIORAMA BASE, TERRAIN & WATER
+       ---------------------------------------------------------------------- */
+    const dioramaGroup = new THREE.Group();
+    scene.add(dioramaGroup);
+
+    // Dark walnut tabletop wooden base & beveled frame
+    const boardW = 56;
+    const boardD = 32;
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.65, metalness: 0.08 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd3a545, roughness: 0.28, metalness: 0.85 });
+
+    const baseBox = new THREE.Mesh(new THREE.BoxGeometry(boardW + 1.4, 2.2, boardD + 1.4), woodMat);
+    baseBox.position.set(0, -1.15, 0);
+    baseBox.receiveShadow = true;
+    dioramaGroup.add(baseBox);
+
+    // Brass corner brackets on tabletop
+    const cornerGeo = new THREE.BoxGeometry(1.8, 2.32, 1.8);
+    [
+      [-boardW / 2 - 0.1, -boardD / 2 - 0.1],
+      [boardW / 2 + 0.1, -boardD / 2 - 0.1],
+      [-boardW / 2 - 0.1, boardD / 2 + 0.1],
+      [boardW / 2 + 0.1, boardD / 2 + 0.1]
+    ].forEach(([cx, cz]) => {
+      const bracket = new THREE.Mesh(cornerGeo, brassMat);
+      bracket.position.set(cx, -1.15, cz);
+      dioramaGroup.add(bracket);
+    });
+
+    // Brass plaque on front edge
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.72, 0.22), brassMat);
+    plaque.position.set(0, -1.1, boardD / 2 + 0.72);
+    dioramaGroup.add(plaque);
+
+    // Terrain height & vertex color logic
+    function isChannelWater(x, z) {
+      const center = -9.5 + Math.sin(z * 0.18) * 1.1;
+      return Math.abs(x - center) < 2.65;
+    }
+
+    function isBrindisiHarbor(x, z) {
+      const coastX = 20.1 + Math.sin(z * 0.25) * 0.8;
+      return x > coastX;
+    }
+
+    function getTerrainHeight(x, z) {
+      // Water basins
+      if (isChannelWater(x, z)) return -0.78;
+      if (isBrindisiHarbor(x, z)) return -0.78;
+
+      let h = 0.48;
+      // Gentle rolling countryside
+      h += Math.sin(x * 0.22 + 0.7) * Math.cos(z * 0.24) * 0.35;
+
+      // London hills (north/south edges)
+      if (x < -12) {
+        h += Math.max(0, Math.abs(z) - 5.5) * 0.16;
+      }
+
+      // French gentle hills
+      if (x > -6 && x < 4) {
+        h += Math.max(0, (-z - 5.0)) * 0.18;
+      }
+
+      // Alpine hills flanking Mont Cenis Pass (keep tunnel interior clear by placing dedicated peak blocks above)
+      if (x > 4.2 && x < 12.2) {
+        const ridge = Math.exp(-Math.pow((x - 8.2) / 2.9, 2));
+        const northHill = Math.max(0, z - 4.0) * 0.65;
+        const southHill = Math.max(0, -z - 2.2) * 0.65;
+        h += ridge * (northHill + southHill) * 0.55;
+      }
+
+      // Brindisi warm coastal rise on north-west
+      if (x > 13 && x < 19.6 && z < -6.5) {
+        h += (-z - 6.5) * 0.22;
+      }
+
+      // Flatten corridor along track & station platforms
+      const dTrack = distToTrackXZ(x, z);
+      if (dTrack < 3.1) {
+        const flattenT = Math.max(0, Math.min(1, (dTrack - 1.35) / 1.75));
+        const targetTrackGround = 0.48;
+        h = targetTrackGround * (1 - flattenT) + h * flattenT;
+      }
+
+      return Math.max(-0.6, h);
+    }
+
+    const terrainGeo = new THREE.PlaneGeometry(boardW, boardD, 140, 80);
+    terrainGeo.rotateX(-Math.PI / 2);
+
+    const posAttr = terrainGeo.attributes.position;
+    const colors = new Float32Array(posAttr.count * 3);
+    const tmpColor = new THREE.Color();
+
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i);
+      const z = posAttr.getZ(i);
+      const y = getTerrainHeight(x, z);
+      posAttr.setY(i, y);
+
+      // Regional biome vertex coloring
+      if (y < 0.05) {
+        // Sandy seabed / shoreline
+        tmpColor.setHex(0x8e7c5b);
+      } else if (x < -10.5) {
+        // England: Lush emerald-green hills
+        tmpColor.setHex(0x4b7b43).lerp(new THREE.Color(0x5d8d4a), (Math.sin(x * 0.4 + z * 0.3) + 1) * 0.5);
+      } else if (x < 4.0) {
+        // France: Sunlit sage & golden pasture
+        tmpColor.setHex(0x648844).lerp(new THREE.Color(0x84974c), (Math.cos(x * 0.35 - z * 0.25) + 1) * 0.5);
+      } else if (x < 12.6) {
+        // Alps: Slate rock & pine turf
+        if (y > 2.4) {
+          tmpColor.setHex(0xf2f4f7);
+        } else if (y > 1.3) {
+          tmpColor.setHex(0x6d747d);
+        } else {
+          tmpColor.setHex(0x4f6d46);
+        }
+      } else {
+        // Italy / Brindisi: Warm Mediterranean olive & terracotta soil
+        tmpColor.setHex(0x8d8e4b).lerp(new THREE.Color(0xb29a62), (Math.sin(x * 0.3 + z * 0.4) + 1) * 0.45);
+      }
+
+      // Subtle gravel tint right under the track
+      if (y > 0.1 && distToTrackXZ(x, z) < 1.1) {
+        tmpColor.lerp(new THREE.Color(0x7c746a), 0.55);
+      }
+
+      colors[i * 3] = tmpColor.r;
+      colors[i * 3 + 1] = tmpColor.g;
+      colors[i * 3 + 2] = tmpColor.b;
+    }
+
+    terrainGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    terrainGeo.computeVertexNormals();
+
+    const terrainMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.9,
+      metalness: 0.02,
+      flatShading: true
+    });
+    const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+    terrainMesh.receiveShadow = true;
+    terrainMesh.castShadow = true;
+    dioramaGroup.add(terrainMesh);
+
+    // Water surfaces (English Channel & Brindisi Adriatic Harbor)
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x2a769b,
+      roughness: 0.22,
+      metalness: 0.18,
+      transparent: true,
+      opacity: 0.86
+    });
+
+    const channelWater = new THREE.Mesh(new THREE.PlaneGeometry(7.2, boardD - 0.2), waterMat);
+    channelWater.rotation.x = -Math.PI / 2;
+    channelWater.position.set(-9.5, -0.25, 0);
+    channelWater.receiveShadow = true;
+    dioramaGroup.add(channelWater);
+
+    const harborWater = new THREE.Mesh(new THREE.PlaneGeometry(9.2, boardD - 0.2), waterMat);
+    harborWater.rotation.x = -Math.PI / 2;
+    harborWater.position.set(23.5, -0.25, 0);
+    harborWater.receiveShadow = true;
+    dioramaGroup.add(harborWater);
+
+    /* ----------------------------------------------------------------------
+       RAILWAY TRACK (TWIN STEEL RAILS + WOODEN SLEEPERS)
+       ---------------------------------------------------------------------- */
+    const trackGroup = new THREE.Group();
+    dioramaGroup.add(trackGroup);
+
+    const gaugeHalf = 0.26;
+    const railHeightOffset = 0.09;
+    const leftRailPts = [];
+    const rightRailPts = [];
+    const trackSampleCount = 240;
+
+    for (let i = 0; i <= trackSampleCount; i++) {
+      const u = i / trackSampleCount;
+      const pt = railCurve.getPointAt(u);
+      const tan = railCurve.getTangentAt(u).normalize();
+      const side = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+
+      leftRailPts.push(pt.clone().addScaledVector(side, -gaugeHalf).add(new THREE.Vector3(0, railHeightOffset, 0)));
+      rightRailPts.push(pt.clone().addScaledVector(side, gaugeHalf).add(new THREE.Vector3(0, railHeightOffset, 0)));
+    }
+
+    const leftRailCurve = new THREE.CatmullRomCurve3(leftRailPts);
+    const rightRailCurve = new THREE.CatmullRomCurve3(rightRailPts);
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xc2c8d0, roughness: 0.3, metalness: 0.85 });
+
+    const leftRailMesh = new THREE.Mesh(new THREE.TubeGeometry(leftRailCurve, 220, 0.036, 6, false), steelMat);
+    const rightRailMesh = new THREE.Mesh(new THREE.TubeGeometry(rightRailCurve, 220, 0.036, 6, false), steelMat);
+    leftRailMesh.castShadow = true;
+    rightRailMesh.castShadow = true;
+    trackGroup.add(leftRailMesh, rightRailMesh);
+
+    // Wooden sleepers along the curve using InstancedMesh for optimal 60fps performance
+    const sleeperCount = 135;
+    const sleeperGeo = new THREE.BoxGeometry(0.76, 0.06, 0.14);
+    const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x4b3322, roughness: 0.88 });
+    const sleepers = new THREE.InstancedMesh(sleeperGeo, sleeperMat, sleeperCount);
+    sleepers.castShadow = true;
+    sleepers.receiveShadow = true;
+
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < sleeperCount; i++) {
+      const u = i / (sleeperCount - 1);
+      const pt = railCurve.getPointAt(u);
+      const tan = railCurve.getTangentAt(u).normalize();
+      dummy.position.set(pt.x, pt.y + 0.03, pt.z);
+      dummy.lookAt(pt.clone().add(tan));
+      dummy.updateMatrix();
+      sleepers.setMatrixAt(i, dummy.matrix);
+    }
+    sleepers.instanceMatrix.needsUpdate = true;
+    trackGroup.add(sleepers);
+
+    // End-of-line wooden buffer stop in Brindisi
+    {
+      const endU = 0.992;
+      const endPt = railCurve.getPointAt(endU);
+      const endTan = railCurve.getTangentAt(endU).normalize();
+      const buffer = new THREE.Group();
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x7a241b, roughness: 0.7 });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.16, 0.12), postMat);
+      beam.position.set(0, 0.34, 0);
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.38, 0.12), sleeperMat);
+      legL.position.set(-0.28, 0.19, 0);
+      const legR = legL.clone();
+      legR.position.x = 0.28;
+      buffer.add(beam, legL, legR);
+      buffer.position.copy(endPt);
+      buffer.lookAt(endPt.clone().add(endTan));
+      dioramaGroup.add(buffer);
+    }
+
+    /* ----------------------------------------------------------------------
+       REGIONAL LANDMARKS: CHANNEL BRIDGE, MONT CENIS TUNNEL & STEAMSHIP
+       ---------------------------------------------------------------------- */
+    // 1. English Channel Railway Bridge
+    function buildChannelBridge() {
+      const bridgeGroup = new THREE.Group();
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8e8375, roughness: 0.85, flatShading: true });
+      const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b4248, roughness: 0.55, metalness: 0.6 });
+
+      const spanStart = bridgeMidU - 0.058;
+      const spanEnd = bridgeMidU + 0.058;
+      const segments = 12;
+
+      for (let i = 0; i <= segments; i++) {
+        const u = spanStart + (spanEnd - spanStart) * (i / segments);
+        const pt = railCurve.getPointAt(u);
+        const tan = railCurve.getTangentAt(u).normalize();
+
+        const deckSeg = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 0.65), ironMat);
+        deckSeg.position.set(pt.x, pt.y - 0.08, pt.z);
+        deckSeg.lookAt(pt.clone().add(tan).setY(pt.y - 0.08));
+        deckSeg.castShadow = true;
+        deckSeg.receiveShadow = true;
+        bridgeGroup.add(deckSeg);
+
+        // Bridge piers in the water
+        if (i % 3 === 0) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.85, 0.52), stoneMat);
+          pier.position.set(pt.x, pt.y - 1.0, pt.z);
+          pier.lookAt(pt.clone().add(tan).setY(pt.y - 1.0));
+          pier.castShadow = true;
+          pier.receiveShadow = true;
+          bridgeGroup.add(pier);
+        }
+      }
+
+      // Side arch trusses at bridge midpoint
+      const midPt = railCurve.getPointAt(bridgeMidU);
+      const midTan = railCurve.getTangentAt(bridgeMidU).normalize();
+      const truss = new THREE.Group();
+      [-0.58, 0.58].forEach((sideX) => {
+        const arch = new THREE.Mesh(
+          new THREE.TorusGeometry(2.6, 0.09, 6, 18, Math.PI),
+          ironMat
+        );
+        arch.rotation.y = Math.PI / 2;
+        arch.position.set(sideX, 0.0, 0);
+        arch.scale.set(1.15, 0.55, 1);
+        arch.castShadow = true;
+        truss.add(arch);
+      });
+      truss.position.copy(midPt);
+      truss.lookAt(midPt.clone().add(midTan));
+      bridgeGroup.add(truss);
+
+      dioramaGroup.add(bridgeGroup);
+    }
+    buildChannelBridge();
+
+    // 2. Mont Cenis Alpine Mountain & Tunnel
+    function buildMontCenisTunnel() {
+      const alpineGroup = new THREE.Group();
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x676e78, roughness: 0.9, flatShading: true });
+      const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.72, flatShading: true });
+      const portalMat = new THREE.MeshStandardMaterial({ color: 0x7e766b, roughness: 0.85 });
+      const darkInteriorMat = new THREE.MeshStandardMaterial({ color: 0x161412, roughness: 0.95, side: THREE.DoubleSide });
+
+      // Stone tunnel portals at entry & exit
+      [tunnelEntryU, tunnelExitU].forEach((u, idx) => {
+        const pt = railCurve.getPointAt(u);
+        const tan = railCurve.getTangentAt(u).normalize();
+        const portal = new THREE.Group();
+
+        const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.5, 0.65), portalMat);
+        wallL.position.set(-0.92, 0.75, 0);
+        const wallR = wallL.clone();
+        wallR.position.x = 0.92;
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.58, 0.68), portalMat);
+        lintel.position.set(0, 1.65, 0);
+        const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.36, 0.74), rockMat);
+        keystone.position.set(0, 1.62, 0);
+
+        portal.add(wallL, wallR, lintel, keystone);
+        portal.traverse((m) => {
+          if (m.isMesh) {
+            m.castShadow = true;
+            m.receiveShadow = true;
+          }
+        });
+        portal.position.copy(pt);
+        portal.lookAt(pt.clone().add(idx === 0 ? tan : tan.clone().negate()));
+        alpineGroup.add(portal);
+      });
+
+      // Hollow inner tunnel shell following the curve
+      const tunnelSegs = 12;
+      for (let i = 0; i < tunnelSegs; i++) {
+        const uA = tunnelEntryU + (tunnelExitU - tunnelEntryU) * (i / tunnelSegs);
+        const uB = tunnelEntryU + (tunnelExitU - tunnelEntryU) * ((i + 1) / tunnelSegs);
+        const ptA = railCurve.getPointAt(uA);
+        const ptB = railCurve.getPointAt(uB);
+        const mid = ptA.clone().lerp(ptB, 0.5);
+        const dir = ptB.clone().sub(ptA);
+        const len = dir.length() + 0.14;
+
+        // Outer mountain arch skin + inner dark arch
+        const archGeo = new THREE.CylinderGeometry(1.18, 1.24, len, 12, 1, true, -Math.PI * 0.5, Math.PI);
+        archGeo.rotateZ(Math.PI / 2);
+        archGeo.rotateY(Math.PI / 2);
+
+        const innerShell = new THREE.Mesh(archGeo, darkInteriorMat);
+        innerShell.position.copy(mid);
+        innerShell.position.y += 0.15;
+        innerShell.lookAt(ptB.x, ptB.y + 0.15, ptB.z);
+        alpineGroup.add(innerShell);
+
+        // Overarching mountain mass safely ABOVE the tunnel arch (y >= 1.8)
+        const rockBlock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.65, 1), rockMat);
+        rockBlock.position.set(mid.x, mid.y + 2.35, mid.z);
+        rockBlock.scale.set(1.2, 0.85, 1.35);
+        rockBlock.castShadow = true;
+        rockBlock.receiveShadow = true;
+        alpineGroup.add(rockBlock);
+      }
+
+      // Flanking Alpine Peaks with snow caps
+      const peakSpecs = [
+        { x: 7.4, z: -2.4, r: 3.1, h: 4.8 },
+        { x: 8.6, z: 4.5, r: 3.2, h: 5.1 },
+        { x: 6.2, z: 4.1, r: 2.3, h: 3.6 },
+        { x: 10.1, z: -2.1, r: 2.5, h: 4.1 },
+        { x: 8.2, z: 1.5, r: 2.6, h: 3.8, baseY: 2.3 } // Sits directly atop tunnel ridge!
+      ];
+
+      peakSpecs.forEach((p) => {
+        const baseY = p.baseY !== undefined ? p.baseY : getTerrainHeight(p.x, p.z) - 0.3;
+        const mtn = new THREE.Mesh(new THREE.ConeGeometry(p.r, p.h, 7), rockMat);
+        mtn.position.set(p.x, baseY + p.h * 0.5, p.z);
+        mtn.rotation.y = p.x * 0.5;
+        mtn.castShadow = true;
+        mtn.receiveShadow = true;
+        alpineGroup.add(mtn);
+
+        const capH = p.h * 0.42;
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(p.r * 0.44, capH, 7), snowMat);
+        cap.position.set(p.x, baseY + p.h - capH * 0.48, p.z);
+        cap.rotation.y = p.x * 0.5;
+        cap.castShadow = true;
+        alpineGroup.add(cap);
+      });
+
+      dioramaGroup.add(alpineGroup);
+    }
+    buildMontCenisTunnel();
+
+    // 3. Brindisi Harbor Pier & Docked 19th-Century Steamship
+    let steamshipGroup = null;
+    function buildBrindisiHarbor() {
+      const harborGroup = new THREE.Group();
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0xb9aa90, roughness: 0.88 });
+      const woodDeckMat = new THREE.MeshStandardMaterial({ color: 0x6b4c32, roughness: 0.85 });
+
+      // Stone quay edge
+      const quay = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.35, 11.5), stoneMat);
+      quay.position.set(19.9, 0.05, -0.5);
+      quay.castShadow = true;
+      quay.receiveShadow = true;
+      harborGroup.add(quay);
+
+      // Wooden pier extending into the Adriatic
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.22, 1.35), woodDeckMat);
+      pier.position.set(22.1, 0.32, 0.2);
+      pier.castShadow = true;
+      pier.receiveShadow = true;
+      harborGroup.add(pier);
+
+      for (let px = 20.6; px <= 23.8; px += 1.0) {
+        [-0.5, 0.5].forEach((pz) => {
+          const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 6), woodDeckMat);
+          piling.position.set(px, -0.1, 0.2 + pz);
+          harborGroup.add(piling);
+        });
+      }
+
+      // Docked 19th-century Steamship
+      const ship = new THREE.Group();
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0x1d232b, roughness: 0.6 });
+      const waterlineMat = new THREE.MeshStandardMaterial({ color: 0x8d2b22, roughness: 0.7 });
+      const cabinMat = new THREE.MeshStandardMaterial({ color: 0xf4ebd7, roughness: 0.65 });
+      const funnelRed = new THREE.MeshStandardMaterial({ color: 0xb43b2a, roughness: 0.5 });
+
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.52, 3.6), hullMat);
+      hull.position.y = 0.22;
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.15, 4), hullMat);
+      bow.rotation.x = Math.PI / 2;
+      bow.rotation.y = Math.PI / 4;
+      bow.scale.set(1.0, 1.0, 0.55);
+      bow.position.set(0, 0.22, 2.2);
+
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.14, 3.65), waterlineMat);
+      stripe.position.y = 0.02;
+
+      const deckCabin = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.42, 1.95), cabinMat);
+      deckCabin.position.set(0, 0.66, -0.15);
+
+      const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.95, 10), funnelRed);
+      funnel.position.set(0, 1.18, 0.1);
+      funnel.rotation.x = -0.1;
+
+      const funnelTip = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.2, 10), hullMat);
+      funnelTip.position.set(0, 1.62, 0.05);
+      funnelTip.rotation.x = -0.1;
+
+      // Two masts
+      [-1.0, 1.25].forEach((mz) => {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.55, 6), woodDeckMat);
+        mast.position.set(0, 1.1, mz);
+        const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.78, 5), woodDeckMat);
+        yard.rotation.z = Math.PI / 2;
+        yard.position.set(0, 1.45, mz);
+        ship.add(mast, yard);
+      });
+
+      ship.add(hull, bow, stripe, deckCabin, funnel, funnelTip);
+      ship.traverse((m) => {
+        if (m.isMesh) {
+          m.castShadow = true;
+          m.receiveShadow = true;
+        }
+      });
+
+      ship.position.set(23.1, -0.22, 2.5);
+      ship.rotation.y = -0.35;
+      harborGroup.add(ship);
+      steamshipGroup = ship;
+
+      dioramaGroup.add(harborGroup);
+    }
+    buildBrindisiHarbor();
+
+    /* ----------------------------------------------------------------------
+       TREES, BUILDINGS & 4 DISTINCT MINIATURE STATIONS
+       ---------------------------------------------------------------------- */
+    const sceneryGroup = new THREE.Group();
+    dioramaGroup.add(sceneryGroup);
+
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d28, roughness: 0.9 });
+    const leafGreenMat = new THREE.MeshStandardMaterial({ color: 0x3b6f38, roughness: 0.85, flatShading: true });
+    const pineMat = new THREE.MeshStandardMaterial({ color: 0x264e36, roughness: 0.85, flatShading: true });
+    const cypressMat = new THREE.MeshStandardMaterial({ color: 0x2f5a34, roughness: 0.85, flatShading: true });
+
+    function addTree(x, z, type = "oak", scale = 1) {
+      if (isChannelWater(x, z) || isBrindisiHarbor(x, z)) return;
+      if (distToTrackXZ(x, z) < 1.8) return;
+      const y = getTerrainHeight(x, z);
+      const tree = new THREE.Group();
+
+      if (type === "oak") {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.55, 6), trunkMat);
+        trunk.position.y = 0.27;
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), leafGreenMat);
+        crown.position.y = 0.75;
+        tree.add(trunk, crown);
+      } else if (type === "cypress") {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.35, 6), trunkMat);
+        trunk.position.y = 0.17;
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.35, 7), cypressMat);
+        crown.position.y = 0.92;
+        tree.add(trunk, crown);
+      } else {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 0.4, 6), trunkMat);
+        trunk.position.y = 0.2;
+        const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.7, 7), pineMat);
+        c1.position.y = 0.65;
+        const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.65, 7), pineMat);
+        c2.position.y = 1.05;
+        tree.add(trunk, c1, c2);
+      }
+
+      tree.traverse((m) => {
+        if (m.isMesh) {
+          m.castShadow = true;
+          m.receiveShadow = true;
+        }
+      });
+      tree.position.set(x, y - 0.04, z);
+      tree.scale.setScalar(scale);
+      sceneryGroup.add(tree);
+    }
+
+    // Deterministic pseudo-random placement for cozy regional trees
+    const treeCoords = [
+      // London countryside
+      [-24, -4, "oak", 1.1], [-22, -7, "oak", 0.95], [-17, 7.5, "oak", 1.15],
+      [-15, -6, "oak", 1.0], [-25, 1, "oak", 0.9], [-18, 10, "oak", 1.2],
+      // French poplar / cypress avenues
+      [-4.2, 2.8, "cypress", 1.05], [-2.5, 3.2, "cypress", 1.15], [1.2, 3.5, "cypress", 1.0],
+      [-5.2, -8.5, "oak", 1.05], [2.4, -7.8, "cypress", 1.1], [0.5, 6.2, "oak", 0.95],
+      // Alpine pines
+      [5.2, -4.8, "pine", 1.1], [4.8, 4.5, "pine", 1.0], [11.5, -4.2, "pine", 1.15],
+      [12.0, 6.5, "pine", 1.05], [14.8, 6.2, "pine", 0.95],
+      // Mediterranean Brindisi cypresses
+      [15.4, -5.8, "cypress", 1.15], [16.8, -7.5, "cypress", 1.25],
+      [16.2, 5.2, "cypress", 1.05], [18.2, 4.6, "cypress", 1.15]
+    ];
+    treeCoords.forEach(([x, z, type, s]) => addTree(x, z, type, s));
+
+    // Tiny regional landmarks (London clock tower, Paris townhouse, Brindisi villa)
+    function addLandmarkBuildings() {
+      // Miniature Big Ben / Westminster spire behind London
+      const brickMat = new THREE.MeshStandardMaterial({ color: 0xa25b43, roughness: 0.8 });
+      const tanStone = new THREE.MeshStandardMaterial({ color: 0xd9c298, roughness: 0.82 });
+      const slateMat = new THREE.MeshStandardMaterial({ color: 0x3b444f, roughness: 0.7 });
+      const clockGlow = new THREE.MeshStandardMaterial({ color: 0xfff3cb, emissive: 0xffd27d, emissiveIntensity: 0.55 });
+
+      const clockTower = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.8, 0.85), tanStone);
+      shaft.position.y = 1.4;
+      const belfry = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.95), tanStone);
+      belfry.position.y = 3.05;
+      const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.24, 12), clockGlow);
+      clockFace.position.set(0, 3.05, 0.485);
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.35, 4), slateMat);
+      spire.rotation.y = Math.PI / 4;
+      spire.position.y = 4.02;
+      clockTower.add(shaft, belfry, clockFace, spire);
+      clockTower.position.set(-22.5, getTerrainHeight(-22.5, -5.2), -5.2);
+      clockTower.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      sceneryGroup.add(clockTower);
+
+      // Parisian mansard buildings near Paris station
+      [[-2.8, -7.8], [-0.4, -8.2]].forEach(([bx, bz]) => {
+        const house = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.4, 1.25), tanStone);
+        body.position.y = 0.7;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.85, 4), slateMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = 1.82;
+        house.add(body, roof);
+        house.position.set(bx, getTerrainHeight(bx, bz), bz);
+        house.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        sceneryGroup.add(house);
+      });
+
+      // Brindisi warm terracotta coastal houses
+      const terraRoof = new THREE.MeshStandardMaterial({ color: 0xb95335, roughness: 0.78 });
+      const stuccoMat = new THREE.MeshStandardMaterial({ color: 0xf0dfbe, roughness: 0.85 });
+      [[17.2, 2.2], [18.5, 3.6]].forEach(([bx, bz]) => {
+        const villa = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.95, 1.2), stuccoMat);
+        body.position.y = 0.48;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.55, 4), terraRoof);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = 1.22;
+        villa.add(body, roof);
+        villa.position.set(bx, getTerrainHeight(bx, bz), bz);
+        villa.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        sceneryGroup.add(villa);
+      });
+    }
+    addLandmarkBuildings();
+
+    /* Build the 4 Station Platforms + Glowing Active Beacons + 3D Labels */
+    const stationBeacons = [];
+    const stationLabelAnchors = [];
+    const labelsLayer = document.getElementById("station-labels-layer");
+    const stationTagEls = [];
+
+    function createSignTexture(cityText, numText) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 160;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = "#231912";
+      ctx.fillRect(0, 0, 512, 160);
+      ctx.strokeStyle = "#d4a64a";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(10, 10, 492, 140);
+
+      ctx.fillStyle = "#fbf3df";
+      ctx.font = "bold 54px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${numText}. ${cityText.toUpperCase()}`, 256, 82);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    STATIONS.forEach((st, idx) => {
+      const tan = st.curveTan;
+      const sideVec = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+      const platformCenter = st.curvePos.clone().addScaledVector(sideVec, st.platformSide * 1.48);
+
+      const stationGroup = new THREE.Group();
+      stationGroup.position.copy(platformCenter);
+      stationGroup.lookAt(platformCenter.clone().add(tan));
+
+      const stonePlatMat = new THREE.MeshStandardMaterial({ color: 0x998e7e, roughness: 0.85 });
+      const platformBase = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.36, 3.6), stonePlatMat);
+      platformBase.position.y = 0.14;
+      platformBase.castShadow = true;
+      platformBase.receiveShadow = true;
+      stationGroup.add(platformBase);
+
+      // Style each station uniquely by region
+      if (idx === 0) {
+        // London: Victorian red-brick building & pitched canopy
+        const brick = new THREE.MeshStandardMaterial({ color: 0x984637, roughness: 0.82 });
+        const slate = new THREE.MeshStandardMaterial({ color: 0x2f3842, roughness: 0.72 });
+        const bldg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.05, 2.2), brick);
+        bldg.position.set(st.platformSide * 0.25, 0.82, 0);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.14, 2.7), slate);
+        roof.position.set(0, 1.4, 0);
+        roof.rotation.z = st.platformSide * 0.16;
+        stationGroup.add(bldg, roof);
+      } else if (idx === 1) {
+        // Paris: Classic wrought-iron posts + arched glass-tinted canopy
+        const iron = new THREE.MeshStandardMaterial({ color: 0x273330, roughness: 0.45, metalness: 0.65 });
+        const glass = new THREE.MeshStandardMaterial({
+          color: 0xcfe8ea,
+          roughness: 0.2,
+          transparent: true,
+          opacity: 0.65
+        });
+        [-1.3, 0, 1.3].forEach((pz) => {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.28, 8), iron);
+          post.position.set(st.platformSide * 0.35, 0.94, pz);
+          stationGroup.add(post);
+        });
+        const canopy = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.75, 0.75, 3.1, 10, 1, false, 0, Math.PI),
+          glass
+        );
+        canopy.rotation.x = Math.PI / 2;
+        canopy.rotation.z = Math.PI / 2;
+        canopy.scale.set(1, 0.55, 1);
+        canopy.position.set(st.platformSide * 0.1, 1.52, 0);
+        stationGroup.add(canopy);
+      } else if (idx === 2) {
+        // Turin: Alpine stone chalet station
+        const stone = new THREE.MeshStandardMaterial({ color: 0xc8bca8, roughness: 0.85 });
+        const woodRoof = new THREE.MeshStandardMaterial({ color: 0x6f3926, roughness: 0.8 });
+        const bldg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.95, 2.1), stone);
+        bldg.position.set(st.platformSide * 0.22, 0.78, 0);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.62, 4), woodRoof);
+        roof.rotation.y = Math.PI / 4;
+        roof.scale.set(1.0, 1.0, 1.4);
+        roof.position.set(st.platformSide * 0.15, 1.52, 0);
+        stationGroup.add(bldg, roof);
+      } else {
+        // Brindisi: Warm sunlit stucco station with terracotta arches
+        const stucco = new THREE.MeshStandardMaterial({ color: 0xf1dec0, roughness: 0.85 });
+        const terra = new THREE.MeshStandardMaterial({ color: 0xc05535, roughness: 0.75 });
+        const bldg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 2.3), stucco);
+        bldg.position.set(st.platformSide * 0.22, 0.8, 0);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.16, 2.6), terra);
+        roof.position.set(0, 1.38, 0);
+        roof.rotation.z = st.platformSide * 0.14;
+        stationGroup.add(bldg, roof);
+      }
+
+      // 3D Station Signboard on Platform
+      const signTex = createSignTexture(st.shortName, idx + 1);
+      const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.5 });
+      const signBoard = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 1.15), signMat);
+      signBoard.position.set(-st.platformSide * 0.45, 0.92, 1.1);
+      const signPost = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.03, 0.75, 6),
+        new THREE.MeshStandardMaterial({ color: 0x222222 })
+      );
+      signPost.position.set(-st.platformSide * 0.45, 0.55, 1.1);
+      stationGroup.add(signBoard, signPost);
+
+      // Glowing Golden Beacon Ring + Soft Light Pillar for Active Destination
+      const beaconGroup = new THREE.Group();
+      const ringGeo = new THREE.RingGeometry(0.45, 0.62, 24);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xf5c451,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.8
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.y = 0.34;
+
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xffd56b,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false
+      });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 3.2, 14, 1, true), beamMat);
+      beam.position.y = 1.9;
+      beaconGroup.add(ring, beam);
+      beaconGroup.visible = idx === 0;
+      stationGroup.add(beaconGroup);
+      stationBeacons.push({ group: beaconGroup, ring, beam });
+
+      stationGroup.traverse((m) => {
+        if (m.isMesh && m !== ring && m !== beam) {
+          m.castShadow = true;
+          m.receiveShadow = true;
+        }
+      });
+      dioramaGroup.add(stationGroup);
+
+      // Anchor point for crisp projected HTML label
+      const anchor = new THREE.Vector3(platformCenter.x, platformCenter.y + 2.35, platformCenter.z);
+      stationLabelAnchors.push(anchor);
+
+      const tag = document.createElement("div");
+      tag.className = "station-3d-tag";
+      tag.innerHTML = `<span class="tag-num">${idx + 1}</span><span>${st.shortName}</span>`;
+      labelsLayer.appendChild(tag);
+      stationTagEls.push(tag);
+    });
+
+    /* ----------------------------------------------------------------------
+       MINIATURE 19TH-CENTURY STEAM TRAIN (LOCO + TENDER + CARRIAGE)
+       ---------------------------------------------------------------------- */
+    const spinningWheels = [];
+
+    function createWheelPair(radius, widthOffset = 0.28) {
+      const pair = new THREE.Group();
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0x9b241d, roughness: 0.45, metalness: 0.35 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0xd0d6de, roughness: 0.3, metalness: 0.85 });
+      const hubMat = new THREE.MeshStandardMaterial({ color: 0xd7a846, roughness: 0.3, metalness: 0.85 });
+
+      [-widthOffset, widthOffset].forEach((xOff) => {
+        const wGroup = new THREE.Group();
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.07, 16), rimMat);
+        wheel.rotation.z = Math.PI / 2;
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.015, radius + 0.015, 0.045, 16), tireMat);
+        tire.rotation.z = Math.PI / 2;
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.3, radius * 0.3, 0.085, 10), hubMat);
+        hub.rotation.z = Math.PI / 2;
+
+        // Visible spoke bar so rotation is clearly readable
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.08, radius * 1.75, 0.04), hubMat);
+        wGroup.add(wheel, tire, hub, spoke);
+        wGroup.position.x = xOff;
+        wGroup.castShadow = true;
+        pair.add(wGroup);
+      });
+
+      spinningWheels.push({ group: pair, radius });
+      return pair;
+    }
+
+    // 1. Steam Locomotive (forward direction = +Z)
+    const locomotive = new THREE.Group();
+    {
+      const greenPaint = new THREE.MeshStandardMaterial({ color: 0x1a4b3a, roughness: 0.45, metalness: 0.15 });
+      const blackIron = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.6, metalness: 0.4 });
+      const brass = new THREE.MeshStandardMaterial({ color: 0xd9ab48, roughness: 0.25, metalness: 0.88 });
+      const lampGlow = new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffcf5c, emissiveIntensity: 1.4 });
+
+      // Main chassis frame
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 1.95), blackIron);
+      chassis.position.set(0, 0.28, 0);
+      locomotive.add(chassis);
+
+      // Cowcatcher at front (+Z)
+      const cowcatcher = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.48, 4), blackIron);
+      cowcatcher.rotation.x = Math.PI / 2;
+      cowcatcher.rotation.z = Math.PI / 4;
+      cowcatcher.scale.set(1.05, 1.0, 0.52);
+      cowcatcher.position.set(0, 0.2, 1.12);
+      locomotive.add(cowcatcher);
+
+      // Cylindrical dark green boiler
+      const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 1.08, 16), greenPaint);
+      boiler.rotation.x = Math.PI / 2;
+      boiler.position.set(0, 0.58, 0.22);
+      locomotive.add(boiler);
+
+      // Smokebox front (black)
+      const smokebox = new THREE.Mesh(new THREE.CylinderGeometry(0.288, 0.288, 0.34, 16), blackIron);
+      smokebox.rotation.x = Math.PI / 2;
+      smokebox.position.set(0, 0.58, 0.84);
+      locomotive.add(smokebox);
+
+      // Brass boiler bands
+      [0.05, 0.35, 0.64].forEach((bz) => {
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.285, 0.016, 8, 20), brass);
+        band.position.set(0, 0.58, bz);
+        locomotive.add(band);
+      });
+
+      // Flared Smokestack
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.075, 0.45, 12), blackIron);
+      stack.position.set(0, 0.98, 0.82);
+      const stackRim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 8, 14), brass);
+      stackRim.rotation.x = Math.PI / 2;
+      stackRim.position.set(0, 1.2, 0.82);
+      locomotive.add(stack, stackRim);
+
+      // Brass Steam Dome
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), brass);
+      dome.position.set(0, 0.86, 0.25);
+      locomotive.add(dome);
+
+      // Headlamp + warm spotlight glow
+      const lampBody = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.14, 10), brass);
+      lampBody.rotation.x = Math.PI / 2;
+      lampBody.position.set(0, 0.89, 1.03);
+      const lampLens = new THREE.Mesh(new THREE.CircleGeometry(0.068, 10), lampGlow);
+      lampLens.position.set(0, 0.89, 1.105);
+      locomotive.add(lampBody, lampLens);
+
+      const headLight = new THREE.PointLight(0xffcf70, 1.35, 5.5, 1.8);
+      headLight.position.set(0, 0.92, 1.35);
+      locomotive.add(headLight);
+
+      // Engineer Cab at rear (-Z)
+      const cabBody = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.68, 0.62), greenPaint);
+      cabBody.position.set(0, 0.68, -0.62);
+      const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 0.74), blackIron);
+      cabRoof.position.set(0, 1.05, -0.62);
+      const cabWindow = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.24, 0.28), lampGlow);
+      cabWindow.position.set(0, 0.78, -0.6);
+      locomotive.add(cabBody, cabRoof, cabWindow);
+
+      // Wheels: 1 front pilot pair + 2 large driving pairs
+      const pilotW = createWheelPair(0.13);
+      pilotW.position.set(0, 0.13, 0.72);
+      const driveW1 = createWheelPair(0.2);
+      driveW1.position.set(0, 0.2, 0.14);
+      const driveW2 = createWheelPair(0.2);
+      driveW2.position.set(0, 0.2, -0.42);
+      locomotive.add(pilotW, driveW1, driveW2);
+
+      locomotive.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    }
+    scene.add(locomotive);
+
+    // 2. Coal Tender
+    const tender = new THREE.Group();
+    {
+      const blackIron = new THREE.MeshStandardMaterial({ color: 0x202327, roughness: 0.6 });
+      const greenTrim = new THREE.MeshStandardMaterial({ color: 0x1a4b3a, roughness: 0.5 });
+      const coalMat = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.95, flatShading: true });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.44, 1.08), greenTrim);
+      body.position.set(0, 0.44, 0);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 1.12), blackIron);
+      rim.position.set(0, 0.67, 0);
+      const coalHeap = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 1), coalMat);
+      coalHeap.scale.set(0.95, 0.5, 1.4);
+      coalHeap.position.set(0, 0.7, 0);
+      tender.add(body, rim, coalHeap);
+
+      const tw1 = createWheelPair(0.14);
+      tw1.position.set(0, 0.14, 0.32);
+      const tw2 = createWheelPair(0.14);
+      tw2.position.set(0, 0.14, -0.32);
+      tender.add(tw1, tw2);
+
+      tender.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    }
+    scene.add(tender);
+
+    // 3. Vintage Wooden Passenger Carriage
+    const carriage = new THREE.Group();
+    {
+      const woodBodyMat = new THREE.MeshStandardMaterial({ color: 0x7b3e24, roughness: 0.62 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x2b2d32, roughness: 0.75 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xe6d3a7, roughness: 0.5 });
+      const winGlow = new THREE.MeshStandardMaterial({ color: 0xffefc2, emissive: 0xffc766, emissiveIntensity: 0.75 });
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.1, 1.92), roofMat);
+      frame.position.set(0, 0.25, 0);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.62, 1.66), woodBodyMat);
+      body.position.set(0, 0.61, 0);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.1, 1.82), roofMat);
+      roof.position.set(0, 0.96, 0);
+      const clerestory = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 1.48), roofMat);
+      clerestory.position.set(0, 1.05, 0);
+      const goldBand = new THREE.Mesh(new THREE.BoxGeometry(0.715, 0.05, 1.67), trimMat);
+      goldBand.position.set(0, 0.4, 0);
+
+      carriage.add(frame, body, roof, clerestory, goldBand);
+
+      // Warm lit passenger windows on both sides
+      [-0.52, -0.17, 0.17, 0.52].forEach((wz) => {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.24, 0.22), winGlow);
+        win.position.set(0, 0.68, wz);
+        carriage.add(win);
+      });
+
+      const cw1 = createWheelPair(0.14);
+      cw1.position.set(0, 0.14, 0.62);
+      const cw2 = createWheelPair(0.14);
+      cw2.position.set(0, 0.14, -0.62);
+      carriage.add(cw1, cw2);
+
+      carriage.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    }
+    scene.add(carriage);
+
+    /* ----------------------------------------------------------------------
+       ANIMATED WHITE STEAM PARTICLE POOL (LOCOMOTIVE + HARBOR STEAMSHIP)
+       ---------------------------------------------------------------------- */
+    const steamParticles = [];
+    const steamGeo = new THREE.IcosahedronGeometry(0.16, 1);
+
+    for (let i = 0; i < 48; i++) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 1,
+        transparent: true,
+        opacity: 0
+      });
+      const mesh = new THREE.Mesh(steamGeo, mat);
+      mesh.visible = false;
+      scene.add(mesh);
+      steamParticles.push({
+        mesh,
+        mat,
+        life: 0,
+        maxLife: 1.5,
+        vel: new THREE.Vector3(),
+        active: false
+      });
+    }
+
+    let steamSpawnAccum = 0;
+    const stackLocalPos = new THREE.Vector3(0, 1.28, 0.82);
+
+    function spawnSteamPuff(worldOrigin, speedFactor) {
+      const p = steamParticles.find((item) => !item.active);
+      if (!p) return;
+      p.active = true;
+      p.life = 0;
+      p.maxLife = 1.2 + Math.random() * 0.7;
+      p.mesh.visible = true;
+      p.mesh.position.copy(worldOrigin);
+      p.mesh.scale.setScalar(0.55 + Math.random() * 0.25);
+      p.vel.set(
+        (Math.random() - 0.5) * 0.35,
+        0.95 + speedFactor * 0.45 + Math.random() * 0.3,
+        (Math.random() - 0.5) * 0.35
+      );
+      p.mat.opacity = 0.72;
+    }
+
+    function updateSteam(dt, isMoving) {
+      const spawnInterval = isMoving ? 0.065 : 0.24;
+      steamSpawnAccum += dt;
+      if (steamSpawnAccum >= spawnInterval) {
+        steamSpawnAccum = 0;
+        const origin = stackLocalPos.clone().applyMatrix4(locomotive.matrixWorld);
+        spawnSteamPuff(origin, isMoving ? 1 : 0.15);
+
+        // Occasional tiny puff from docked steamship in Brindisi
+        if (steamshipGroup && Math.random() < 0.35) {
+          const shipOrigin = new THREE.Vector3(0, 1.55, 0.05).applyMatrix4(steamshipGroup.matrixWorld);
+          spawnSteamPuff(shipOrigin, 0.1);
+        }
+      }
+
+      for (let i = 0; i < steamParticles.length; i++) {
+        const p = steamParticles[i];
+        if (!p.active) continue;
+        p.life += dt;
+        if (p.life >= p.maxLife) {
+          p.active = false;
+          p.mesh.visible = false;
+          continue;
+        }
+        const t = p.life / p.maxLife;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.vel.y *= 0.99;
+        const scale = 0.6 + t * 2.1;
+        p.mesh.scale.setScalar(scale);
+        p.mat.opacity = (1 - t) * 0.65;
+      }
+    }
+
+    /* ----------------------------------------------------------------------
+       TRAIN SPLINE PLACEMENT & JOURNEY STATE MACHINE
+       ---------------------------------------------------------------------- */
+    const TENDER_OFFSET_U = 1.68 / totalTrackLength;
+    const CARRIAGE_OFFSET_U = 3.38 / totalTrackLength;
+    const RAIL_RIDE_Y = 0.12;
+
+    let trainU = STATIONS[0].u;
+    let prevTrainU = trainU;
+
+    function placeCarAtU(carObj, u) {
+      const clampedU = Math.max(0.001, Math.min(0.999, u));
+      const pos = railCurve.getPointAt(clampedU);
+      const tan = railCurve.getTangentAt(clampedU).normalize();
+      carObj.position.set(pos.x, pos.y + RAIL_RIDE_Y, pos.z);
+      carObj.lookAt(pos.x + tan.x, pos.y + RAIL_RIDE_Y + tan.y, pos.z + tan.z);
+    }
+
+    function updateTrainPose(dt) {
+      placeCarAtU(locomotive, trainU);
+      placeCarAtU(tender, trainU - TENDER_OFFSET_U);
+      placeCarAtU(carriage, trainU - CARRIAGE_OFFSET_U);
+
+      // Spin wheels accurately based on arc-length distance traveled
+      const deltaDist = (trainU - prevTrainU) * totalTrackLength;
+      prevTrainU = trainU;
+      if (Math.abs(deltaDist) > 1e-6) {
+        for (let i = 0; i < spinningWheels.length; i++) {
+          const w = spinningWheels[i];
+          w.group.rotation.x += deltaDist / w.radius;
+        }
+      }
+    }
+
+    // Application state
+    const appState = {
+      phase: "welcome", // 'welcome' | 'stopped' | 'traveling' | 'revisiting' | 'complete'
+      currentStationIdx: 0,
+      completedStations: new Set(),
+      travelStartU: STATIONS[0].u,
+      travelEndU: STATIONS[0].u,
+      travelElapsed: 0,
+      travelDuration: 7.0,
+      followCamera: true,
+      revisitReturnPhase: "stopped"
+    };
+
+    /* ----------------------------------------------------------------------
+       DOM ELEMENTS & IMAGE RENDERING / LIGHTBOX / UPLOAD LOGIC
+       ---------------------------------------------------------------------- */
+    const welcomeOverlay = document.getElementById("welcome-overlay");
+    const welcomeImageSlot = document.getElementById("welcome-image-slot");
+    const btnBoardTrain = document.getElementById("btn-board-train");
+
+    const topHud = document.getElementById("top-hud");
+    const hudProgressBar = document.getElementById("hud-progress-bar");
+    const btnRecenter = document.getElementById("btn-recenter");
+    const btnSound = document.getElementById("btn-sound");
+    const soundIcon = document.getElementById("sound-icon");
+    const soundLabel = document.getElementById("sound-label");
+
+    const travelStatus = document.getElementById("travel-status");
+    const travelStatusText = document.getElementById("travel-status-text");
+
+    const readingPanel = document.getElementById("reading-panel");
+    const panelStopBadge = document.getElementById("panel-stop-badge");
+    const panelRevisitPill = document.getElementById("panel-revisit-pill");
+    const panelHeadingEl = document.getElementById("panel-heading-el");
+    const panelLessonText = document.getElementById("panel-lesson-text");
+    const panelImagesContainer = document.getElementById("panel-images-container");
+    const btnDepartStation = document.getElementById("btn-depart-station");
+
+    const completeOverlay = document.getElementById("complete-overlay");
+    const btnExplore = document.getElementById("btn-explore");
+    const btnRestart = document.getElementById("btn-restart");
+
+    const lightbox = document.getElementById("lightbox");
+    const lightboxImg = document.getElementById("lightbox-img");
+    const lightboxCaption = document.getElementById("lightbox-caption");
+    const lightboxClose = document.getElementById("lightbox-close");
+
+    function getResolvedImageSrc(key) {
+      if (uploadedImageUrls[key]) return uploadedImageUrls[key];
+      if (failedImageKeys.has(key)) return "";
+      const val = LESSON_ASSETS[key];
+      return typeof val === "string" ? val.trim() : "";
+    }
+
+    function openLightbox(src, alt, caption) {
+      lightboxImg.src = src;
+      lightboxImg.alt = alt || "";
+      lightboxCaption.textContent = caption || "";
+      lightboxCaption.style.display = caption ? "block" : "none";
+      lightbox.classList.add("open");
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove("open");
+    }
+
+    lightboxClose.addEventListener("click", closeLightbox);
+    lightbox.addEventListener("click", (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+
+    function createImageCardElement({ key, alt, caption, placeholderLabel }, onUploadRefresh) {
+      const figure = document.createElement("figure");
+      figure.className = "image-figure";
+
+      const src = getResolvedImageSrc(key);
+      if (src) {
+        const img = document.createElement("img");
+        img.src = src;
+        img.alt = alt || "";
+        img.addEventListener("click", () => openLightbox(src, alt, caption));
+        img.addEventListener("error", () => {
+          failedImageKeys.add(key);
+          onUploadRefresh();
+        });
+        figure.appendChild(img);
+      } else {
+        const placeholder = document.createElement("div");
+        placeholder.className = "image-placeholder";
+
+        const icon = document.createElement("div");
+        icon.className = "placeholder-icon";
+        icon.textContent = "🖼️";
+
+        const lbl = document.createElement("div");
+        lbl.className = "placeholder-label";
+        lbl.textContent = caption ? `${placeholderLabel} — “${caption}”` : placeholderLabel;
+
+        const uploadLabel = document.createElement("label");
+        uploadLabel.className = "upload-btn-label";
+        uploadLabel.innerHTML = `<span>Upload Image</span>`;
+
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.addEventListener("change", (ev) => {
+          const file = ev.target.files && ev.target.files[0];
+          if (!file) return;
+          if (uploadedImageUrls[key]) {
+            URL.revokeObjectURL(uploadedImageUrls[key]);
+          }
+          uploadedImageUrls[key] = URL.createObjectURL(file);
+          failedImageKeys.delete(key);
+          onUploadRefresh();
+        });
+
+        uploadLabel.appendChild(input);
+        placeholder.append(icon, lbl, uploadLabel);
+        figure.appendChild(placeholder);
+      }
+
+      if (caption) {
+        const cap = document.createElement("figcaption");
+        cap.className = "image-caption";
+        cap.textContent = caption;
+        figure.appendChild(cap);
+      }
+
+      return figure;
+    }
+
+    function renderWelcomeImage() {
+      welcomeImageSlot.innerHTML = "";
+      welcomeImageSlot.appendChild(
+        createImageCardElement(
+          {
+            key: "titleImage",
+            alt: "Around The World in the 19th Century",
+            caption: "",
+            placeholderLabel: "Title Banner Image (titleImage)"
+          },
+          renderWelcomeImage
+        )
+      );
+    }
+
+    function renderHud() {
+      hudProgressBar.innerHTML = "";
+      STATIONS.forEach((st, idx) => {
+        const isDone = appState.completedStations.has(idx);
+        const isCurrent =
+          appState.currentStationIdx === idx &&
+          appState.phase !== "complete" &&
+          appState.phase !== "welcome";
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "hud-stop";
+        if (isDone) btn.classList.add("is-completed");
+        if (isCurrent) btn.classList.add("is-current");
+
+        btn.innerHTML = `
+          <span class="stop-dot">${isDone ? "✓" : idx + 1}</span>
+          <span>${st.shortName}</span>
+        `;
+
+        if (isDone) {
+          btn.title = `Revisit Stop ${idx + 1}: ${st.shortName}`;
+          btn.addEventListener("click", () => {
+            openStationModal(idx, true);
+          });
+        }
+
+        hudProgressBar.appendChild(btn);
+
+        if (idx < STATIONS.length - 1) {
+          const arrow = document.createElement("span");
+          arrow.className = "hud-arrow";
+          arrow.textContent = "→";
+          hudProgressBar.appendChild(arrow);
+        }
+      });
+
+      // Update 3D beacons and floating 3D badges
+      stationBeacons.forEach((b, idx) => {
+        b.group.visible =
+          appState.phase !== "complete" && idx === appState.currentStationIdx;
+      });
+
+      stationTagEls.forEach((el, idx) => {
+        el.classList.toggle("is-done", appState.completedStations.has(idx));
+        el.classList.toggle(
+          "is-active",
+          appState.phase !== "complete" && idx === appState.currentStationIdx
+        );
+      });
+    }
+
+    function openStationModal(stationIdx, isRevisit = false) {
+      const st = STATIONS[stationIdx];
+      if (!isRevisit) {
+        appState.phase = "stopped";
+        appState.currentStationIdx = stationIdx;
+      } else {
+        if (appState.phase !== "revisiting") {
+          appState.revisitReturnPhase = appState.phase;
+        }
+        appState.phase = "revisiting";
+        // Focus camera onto revisited station if exploring
+        if (appState.revisitReturnPhase === "complete") {
+          appState.currentStationIdx = stationIdx;
+          appState.followCamera = true;
+          updateRecenterButton();
+        }
+      }
+
+      panelStopBadge.textContent = `Stop ${stationIdx + 1} of ${STATIONS.length} • ${st.city}`;
+      panelRevisitPill.style.display = isRevisit ? "inline-block" : "none";
+      panelHeadingEl.textContent = st.heading;
+      panelLessonText.innerHTML = st.textHTML;
+
+      const renderImages = () => {
+        panelImagesContainer.innerHTML = "";
+        panelImagesContainer.className =
+          st.images.length > 1 ? "images-container two-col" : "images-container";
+        st.images.forEach((imgMeta) => {
+          panelImagesContainer.appendChild(createImageCardElement(imgMeta, renderImages));
+        });
+      };
+      renderImages();
+
+      if (isRevisit) {
+        btnDepartStation.textContent =
+          appState.revisitReturnPhase === "complete"
+            ? "Close & Explore Diorama"
+            : "Return to Active Journey";
+      } else if (stationIdx === STATIONS.length - 1) {
+        btnDepartStation.textContent = "Finish Journey";
+      } else {
+        btnDepartStation.textContent = "Done — Depart Station";
+      }
+
+      btnDepartStation.dataset.stationIdx = String(stationIdx);
+      btnDepartStation.dataset.isRevisit = isRevisit ? "1" : "0";
+
+      travelStatus.classList.remove("visible");
+      readingPanel.querySelector(".panel-body").scrollTop = 0;
+      readingPanel.classList.add("open");
+      renderHud();
+    }
+
+    function departOrFinish() {
+      const isRevisit = btnDepartStation.dataset.isRevisit === "1";
+      if (isRevisit) {
+        readingPanel.classList.remove("open");
+        appState.phase = appState.revisitReturnPhase;
+        if (appState.phase === "traveling") {
+          travelStatus.classList.add("visible");
+        } else if (appState.phase === "stopped") {
+          // Re-open the actual active station card
+          setTimeout(() => openStationModal(appState.currentStationIdx, false), 220);
+        }
+        renderHud();
+        return;
+      }
+
+      if (appState.phase !== "stopped") return;
+
+      const idx = appState.currentStationIdx;
+      appState.completedStations.add(idx);
+      readingPanel.classList.remove("open");
+
+      if (idx >= STATIONS.length - 1) {
+        // Final station finished!
+        appState.phase = "complete";
+        audio.playWhistle("arrive");
+        renderHud();
+        setTimeout(() => {
+          completeOverlay.classList.add("visible");
+        }, 320);
+        return;
+      }
+
+      // Start steaming to next station
+      const nextIdx = idx + 1;
+      appState.currentStationIdx = nextIdx;
+      appState.phase = "traveling";
+      appState.travelStartU = STATIONS[idx].u;
+      appState.travelEndU = STATIONS[nextIdx].u;
+      appState.travelElapsed = 0;
+      appState.travelDuration = nextIdx === 2 ? 8.5 : 6.8;
+      appState.followCamera = true;
+      updateRecenterButton();
+
+      audio.playWhistle("depart");
+      travelStatusText.textContent = `Steaming toward ${STATIONS[nextIdx].shortName}…`;
+      travelStatus.classList.add("visible");
+      renderHud();
+    }
+
+    /* ----------------------------------------------------------------------
+       CAMERA TRACKING & ORBIT INTERACTION
+       ---------------------------------------------------------------------- */
+    function updateRecenterButton() {
+      btnRecenter.classList.toggle("needs-recenter", !appState.followCamera);
+    }
+
+    controls.addEventListener("start", () => {
+      appState.followCamera = false;
+      updateRecenterButton();
+    });
+
+    btnRecenter.addEventListener("click", () => {
+      appState.followCamera = true;
+      updateRecenterButton();
+    });
+
+    btnSound.addEventListener("click", () => {
+      audio.muted = !audio.muted;
+      if (!audio.muted) audio.unlock();
+      soundIcon.textContent = audio.muted ? "🔇" : "🔊";
+      soundLabel.textContent = audio.muted ? "Muted" : "Sound On";
+    });
+
+    btnBoardTrain.addEventListener("click", () => {
+      audio.unlock();
+      audio.playWhistle("arrive");
+      welcomeOverlay.classList.add("hidden");
+      topHud.classList.add("visible");
+      appState.followCamera = true;
+      updateRecenterButton();
+      setTimeout(() => {
+        openStationModal(0, false);
+      }, 360);
+    });
+
+    btnDepartStation.addEventListener("click", departOrFinish);
+
+    btnExplore.addEventListener("click", () => {
+      completeOverlay.classList.remove("visible");
+      appState.phase = "complete";
+      renderHud();
+    });
+
+    btnRestart.addEventListener("click", () => {
+      completeOverlay.classList.remove("visible");
+      readingPanel.classList.remove("open");
+      appState.completedStations.clear();
+      appState.currentStationIdx = 0;
+      trainU = STATIONS[0].u;
+      prevTrainU = trainU;
+      updateTrainPose(0);
+      appState.followCamera = true;
+      updateRecenterButton();
+      audio.playWhistle("depart");
+      openStationModal(0, false);
+    });
+
+    // Keyboard shortcut: Enter or Space advances when reading panel is open
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && lightbox.classList.contains("open")) {
+        closeLightbox();
+        return;
+      }
+      if (lightbox.classList.contains("open")) return;
+      if (!readingPanel.classList.contains("open")) return;
+      if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        departOrFinish();
+      }
+    });
+
+    /* ----------------------------------------------------------------------
+       SMOOTH VELOCITY PROFILE (ACCELERATE -> CRUISE -> DECELERATE)
+       ---------------------------------------------------------------------- */
+    function smoothEaseInOutQuint(t) {
+      // Smooth acceleration out of stations and gentle deceleration into stops
+      return t < 0.5
+        ? 16 * t * t * t * t * t
+        : 1 - Math.pow(-2 * t + 2, 5) / 2;
+    }
+
+    // Slightly snappier cruise curve (quintic is very gentle; cubic-quintic blend feels lively)
+    function trainEase(t) {
+      const cubic = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const linear = t;
+      return cubic * 0.72 + linear * 0.28;
+    }
+
+    /* ----------------------------------------------------------------------
+       MAIN ANIMATION LOOP
+       ---------------------------------------------------------------------- */
+    const clock = new THREE.Clock();
+    const desiredCamPos = new THREE.Vector3();
+    const desiredTarget = new THREE.Vector3();
+    const tmpProj = new THREE.Vector3();
+
+    function updateStationLabels() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const hideTags = appState.phase === "welcome";
+
+      stationLabelAnchors.forEach((anchor, idx) => {
+        const el = stationTagEls[idx];
+        if (hideTags) {
+          el.style.opacity = "0";
+          return;
+        }
+        tmpProj.copy(anchor).project(camera);
+        if (tmpProj.z > 1) {
+          el.style.opacity = "0";
+          return;
+        }
+        const sx = (tmpProj.x * 0.5 + 0.5) * w;
+        const sy = (-tmpProj.y * 0.5 + 0.5) * h;
+        el.style.left = `${sx}px`;
+        el.style.top = `${sy}px`;
+        el.style.opacity = "1";
+      });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // 1. Train movement & regional travel status updates
+      const isMoving = appState.phase === "traveling";
+      if (isMoving) {
+        appState.travelElapsed += dt;
+        const rawT = Math.min(1, appState.travelElapsed / appState.travelDuration);
+        const easedT = trainEase(rawT);
+        trainU =
+          appState.travelStartU +
+          (appState.travelEndU - appState.travelStartU) * easedT;
+
+        // Contextual region callouts while steaming
+        const destName = STATIONS[appState.currentStationIdx].shortName;
+        if (Math.abs(trainU - bridgeMidU) < 0.055) {
+          travelStatusText.textContent = "Crossing the English Channel Bridge…";
+        } else if (trainU >= tunnelEntryU - 0.015 && trainU <= tunnelExitU + 0.015) {
+          travelStatusText.textContent = "Passing through Mont Cenis Alpine Tunnel…";
+        } else {
+          travelStatusText.textContent = `Steaming toward ${destName}…`;
+        }
+
+        if (rawT >= 1) {
+          trainU = appState.travelEndU;
+          audio.playWhistle("arrive");
+          openStationModal(appState.currentStationIdx, false);
+        }
+      }
+
+      updateTrainPose(dt);
+      updateSteam(dt, isMoving);
+
+      // 2. Gentle harbor water & steamship bobbing + active beacon pulse
+      if (steamshipGroup) {
+        steamshipGroup.position.y = -0.22 + Math.sin(elapsed * 1.4) * 0.035;
+        steamshipGroup.rotation.z = Math.sin(elapsed * 1.1) * 0.025;
+      }
+
+      stationBeacons.forEach((b, idx) => {
+        if (!b.group.visible) return;
+        const pulse = 1 + Math.sin(elapsed * 3.2) * 0.14;
+        b.ring.scale.set(pulse, 1, pulse);
+        b.beam.material.opacity = 0.14 + (Math.sin(elapsed * 3.2) + 1) * 0.07;
+      });
+
+      // 3. Smooth Camera Follow / Station Framing
+      if (appState.followCamera) {
+        const isDesktopPanelOpen =
+          readingPanel.classList.contains("open") && window.innerWidth >= 900;
+
+        if (appState.phase === "welcome") {
+          desiredTarget.set(-14, 0.8, 1);
+          desiredCamPos.set(-18, 12.5, 19.5);
+        } else if (isMoving) {
+          const locoPos = locomotive.position;
+          const tan = railCurve.getTangentAt(trainU).normalize();
+          desiredTarget.copy(locoPos).add(new THREE.Vector3(0, 0.7, 0));
+          desiredCamPos
+            .copy(locoPos)
+            .addScaledVector(tan, -6.5)
+            .add(new THREE.Vector3(2.2, 6.2, 8.8));
+        } else {
+          // Stopped at or revisiting a station: frame train + station nicely to left of desktop reading card
+          const st = STATIONS[appState.currentStationIdx];
+          const stationPos = st.curvePos;
+          const panelShiftX = isDesktopPanelOpen ? 2.4 : 0;
+          desiredTarget.set(
+            stationPos.x + panelShiftX,
+            stationPos.y + 0.8,
+            stationPos.z
+          );
+          desiredCamPos
+            .copy(stationPos)
+            .add(st.cameraOffset)
+            .add(new THREE.Vector3(
+              Math.sin(elapsed * 0.28) * 0.65 + (isDesktopPanelOpen ? 1.5 : 0),
+              0,
+              Math.cos(elapsed * 0.28) * 0.45
+            ));
+        }
+
+        const lerpRate = 1 - Math.exp(-3.4 * dt);
+        controls.target.lerp(desiredTarget, lerpRate);
+        camera.position.lerp(desiredCamPos, lerpRate);
+      }
+
+      controls.update();
+      updateStationLabels();
+      renderer.render(scene, camera);
+    }
+
+    // Handle Resize
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Initialize Scene & UI
+    renderWelcomeImage();
+    renderHud();
+    updateTrainPose(0);
+    animate();
+  </script>
+</body>
+</html>
+
